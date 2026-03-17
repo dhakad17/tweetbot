@@ -6,7 +6,6 @@ Schedule: 8AM | 1PM | 8PM IST (GitHub Actions cron)
 
 import os
 import sys
-import json
 import random
 import logging
 import requests
@@ -23,14 +22,23 @@ log = logging.getLogger(__name__)
 
 # ─── IST Timezone ────────────────────────────────────────────────────────────
 IST = timezone(timedelta(hours=5, minutes=30))
+REQUEST_HEADERS = {"User-Agent": "tweetbot/1.0"}
+
+
+def require_env(name):
+    value = os.getenv(name)
+    if not value:
+        log.error("Missing required environment variable: %s", name)
+        sys.exit(1)
+    return value
 
 # ─── Twitter Client ──────────────────────────────────────────────────────────
 def get_twitter_client():
     return tweepy.Client(
-        consumer_key=os.environ["TWITTER_API_KEY"],
-        consumer_secret=os.environ["TWITTER_API_SECRET"],
-        access_token=os.environ["TWITTER_ACCESS_TOKEN"],
-        access_token_secret=os.environ["TWITTER_ACCESS_SECRET"],
+        consumer_key=require_env("TWITTER_API_KEY"),
+        consumer_secret=require_env("TWITTER_API_SECRET"),
+        access_token=require_env("TWITTER_ACCESS_TOKEN"),
+        access_token_secret=require_env("TWITTER_ACCESS_SECRET"),
     )
 
 
@@ -38,16 +46,23 @@ def get_twitter_client():
 def get_tech_news():
     """Fetch top tech story from Hacker News."""
     try:
-        top_ids = requests.get(
-            "https://hacker-news.firebaseio.com/v0/topstories.json", timeout=10
-        ).json()
+        response = requests.get(
+            "https://hacker-news.firebaseio.com/v0/topstories.json",
+            headers=REQUEST_HEADERS,
+            timeout=10,
+        )
+        response.raise_for_status()
+        top_ids = response.json()
 
         # Try first 20 stories, pick one that has a URL and fits in 280 chars
         for story_id in top_ids[:20]:
-            story = requests.get(
+            story_response = requests.get(
                 f"https://hacker-news.firebaseio.com/v0/item/{story_id}.json",
+                headers=REQUEST_HEADERS,
                 timeout=10,
-            ).json()
+            )
+            story_response.raise_for_status()
+            story = story_response.json()
             if story.get("url") and story.get("title"):
                 url = story["url"]
                 tags = "#TechNews #Dev #HackerNews"
@@ -94,10 +109,17 @@ def get_daily_dsa():
         resp = requests.post(
             "https://leetcode.com/graphql",
             json={"query": query},
-            headers={"Content-Type": "application/json", "Referer": "https://leetcode.com"},
+            headers={
+                "Content-Type": "application/json",
+                "Referer": "https://leetcode.com",
+                "User-Agent": REQUEST_HEADERS["User-Agent"],
+            },
             timeout=15,
         )
+        resp.raise_for_status()
         data = resp.json()["data"]["activeDailyCodingChallengeQuestion"]
+        if not data:
+            raise ValueError("LeetCode daily challenge data missing")
         q = data["question"]
         link = f"https://leetcode.com{data['link']}"
         tags = " · ".join(t["name"] for t in q["topicTags"][:3])
