@@ -1,0 +1,66 @@
+name: Twitter Auto-Post Bot
+
+on:
+  # ── Cron schedule (UTC times — IST = UTC + 5:30) ──────────────────────────
+  # 8:00 AM IST  = 2:30 AM UTC  → Tech News
+  # 1:00 PM IST  = 7:30 AM UTC  → DSA Problem
+  # 8:00 PM IST  = 2:30 PM UTC  → Algo Tip
+  schedule:
+    - cron: '30 2 * * *'    # 8:00 AM IST  — Tech News
+    - cron: '30 7 * * *'    # 1:00 PM IST  — DSA Problem
+    - cron: '30 14 * * *'   # 8:00 PM IST  — Algo Tip
+
+  # ── Manual trigger (useful for testing) ───────────────────────────────────
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Content type to post'
+        required: true
+        default: 'news'
+        type: choice
+        options:
+          - news
+          - dsa
+          - algo
+
+jobs:
+  post-tweet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Determine mode from schedule
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
+          else
+            HOUR=$(TZ="Asia/Kolkata" date +%H)
+            if [ "$HOUR" -lt 10 ]; then
+              echo "mode=news" >> $GITHUB_OUTPUT
+            elif [ "$HOUR" -lt 15 ]; then
+              echo "mode=dsa" >> $GITHUB_OUTPUT
+            else
+              echo "mode=algo" >> $GITHUB_OUTPUT
+            fi
+          fi
+
+      - name: Run bot
+        env:
+          TWITTER_API_KEY: ${{ secrets.TWITTER_API_KEY }}
+          TWITTER_API_SECRET: ${{ secrets.TWITTER_API_SECRET }}
+          TWITTER_ACCESS_TOKEN: ${{ secrets.TWITTER_ACCESS_TOKEN }}
+          TWITTER_ACCESS_SECRET: ${{ secrets.TWITTER_ACCESS_SECRET }}
+        run: python bot.py ${{ steps.mode.outputs.mode }}
