@@ -3,9 +3,9 @@ name: Twitter Auto-Post Bot
 on:
   # UTC schedule for 8:00 AM, 1:00 PM, and 8:00 PM IST
   schedule:
-    - cron: "30 2 * * *"
-    - cron: "30 7 * * *"
-    - cron: "30 14 * * *"
+    # - cron: "30 2 * * *"
+    # - cron: "30 7 * * *"
+    # - cron: "30 14 * * *"
   workflow_dispatch:
     inputs:
       mode:
